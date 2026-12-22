@@ -855,6 +855,7 @@ class AppDelegate: NSObject, NSApplicationDelegate {
         AmbientContextService.shared.start()  // GW-172: Tier-0 frontmost-app spine (silent; default on)
         GhostwireSessionBridge.shared.startMonitoring()
         GatewayHTTPService.startIfEnabled()  // GW-253: localhost MCP gateway (opt-in)
+        AgentStatusService.startIfEnabled()  // HW-2: read-only agent status (default off)
         UsageService.shared.startPolling()
         CodexUsageService.shared.startPolling()
         // GW-261 built-in keyless sources (crypto + RSS) + GW-214's bound MCP servers.

@@ -36,6 +36,8 @@ enum SettingsSearchIndex {
                 "claude", "codex", "gemini", "hooks", "install", "uninstall",
                 "socket", "usage", "sound", "notification", "approval",
                 "trust", "cmux", "alerts", "history", "message", "prompt", "raw",
+                "share agent status", "local devices", "titles and commands",
+                "deskthing", "car thing",
             ]
         ),
         SettingsSearchEntry(

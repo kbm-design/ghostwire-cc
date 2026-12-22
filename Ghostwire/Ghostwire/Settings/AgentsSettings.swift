@@ -64,6 +64,9 @@ struct AgentsSettings: View {
             // Connections pane keeps a one-line status that links back here.
             GatewaySection()
 
+            // HW-2: read-only session status for a program on this Mac.
+            AgentStatusSection()
+
             // Reserved IA slot (GW-144): per-agent approval modes are gated
             // on the PreToolUse-as-gate work (GW-139) — greyed, not wired.
             Section {

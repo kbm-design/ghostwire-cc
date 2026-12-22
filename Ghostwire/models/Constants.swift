@@ -324,6 +324,10 @@ extension Defaults.Keys {
     // localhost-gated, so registration is the real consent. Set false to
     // disable entirely. A Settings toggle is the GW-255 follow-up.
     static let mcpGatewayEnabled = Key<Bool>("mcpGatewayEnabled", default: true)
+    // HW-2: read-only agent status for programs on this Mac. Both opt-in; the
+    // second adds session titles and command text, which can contain secrets.
+    static let agentStatusSharingEnabled = Key<Bool>("agentStatusSharingEnabled", default: false)
+    static let agentStatusIncludesDetails = Key<Bool>("agentStatusIncludesDetails", default: false)
     // Pending Codex re-trust map (GW-196): `[hooks.state]` position key ->
     // the stale `trusted_hash` that was in config.toml when we changed that
     // hook's command in place (e.g. buddi -> ghostwire). The installer records

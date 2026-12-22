@@ -25,6 +25,8 @@ final class SettingsSearchIndexTests: XCTestCase {
         XCTAssertTrue(SettingsSearchIndex.matches("volume").contains("HUD"))
         XCTAssertTrue(SettingsSearchIndex.matches("codex").contains("Agents"))
         XCTAssertTrue(SettingsSearchIndex.matches("webcam").contains("Mirror"))
+        XCTAssertTrue(SettingsSearchIndex.matches("share agent").contains("Agents"))
+        XCTAssertTrue(SettingsSearchIndex.matches("deskthing").contains("Agents"))
         XCTAssertTrue(SettingsSearchIndex.matches("lyrics").contains("Media"))
     }
 

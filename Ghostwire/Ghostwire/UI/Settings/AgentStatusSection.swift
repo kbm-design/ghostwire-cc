@@ -42,7 +42,7 @@ struct AgentStatusSection: View {
                 "Lets a program on this Mac, such as DeskThing, see each session's agent, project "
                 + "and state, and which tool is waiting. It can't approve or change anything. "
                 + "Programs connect with the token in "
-                + "`~/Library/Application Support/Ghostwire/Companion/status-token`."
+                + "~/Library/Application Support/Ghostwire/Companion/status-token."
             )
             .font(.caption)
             .foregroundStyle(.secondary)

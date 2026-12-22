@@ -117,7 +117,8 @@ extension AgentStatusSession {
         id = session.sessionId
         agent = session.agent
         project = session.projectName
-        title = includeDetails ? Self.clip(session.displayTitle) : nil
+        // Not `displayTitle`: with no title it falls back to the first prompt.
+        title = includeDetails ? session.conversationInfo.summary.map(Self.clip) : nil
         needsAttention = session.needsAttention
         lastActivity = Self.wholeSeconds(session.lastActivity)
         request = session.activePermission.map { gate in
@@ -128,7 +129,7 @@ extension AgentStatusSession {
                 receivedAt: Self.wholeSeconds(gate.receivedAt),
                 queued: session.pendingPermissions.filter { $0.toolUseId != gate.toolUseId }.count,
                 answerIn: gate.gateMode == .handedOff ? .terminal : .ghostwire,
-                summary: includeDetails ? gate.commandSummary.map(Self.clip) : nil)
+                summary: includeDetails ? Self.command(gate.toolInput).map(Self.clip) : nil)
         }
     }
 
@@ -138,6 +139,13 @@ extension AgentStatusSession {
         case "ExitPlanMode": return .plan
         default: return .approval
         }
+    }
+
+    /// A real command or nothing. Not `commandSummary`: for other tools it falls
+    /// back to every argument, which for a Write includes the file's contents.
+    private static func command(_ input: [String: AnyCodable]?) -> String? {
+        let value = input?["command"]?.value ?? input?["cmd"]?.value
+        return (value as? String)?.replacingOccurrences(of: "\n", with: " ")
     }
 
     /// Dates go out as whole seconds, so they are compared as whole seconds:

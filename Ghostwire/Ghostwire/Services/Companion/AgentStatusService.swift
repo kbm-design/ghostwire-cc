@@ -97,8 +97,18 @@ final class AgentStatusService: ObservableObject {
     }
 
     private func start() async {
-        let server = AgentStatusServer(
-            configuration: configuration, token: tokenStore.loadOrCreate())
+        let token = tokenStore.loadOrCreate()
+        // The store still returns a token when it can't read or save the file.
+        // Readers only have the file, so running with that one would refuse them all.
+        let saved = try? String(contentsOf: tokenStore.fileURL, encoding: .utf8)
+        guard saved?.trimmingCharacters(in: .whitespacesAndNewlines) == token else {
+            let path = tokenStore.fileURL.path
+            status = .failed("can't read or save the token file at \(path)")
+            AgentStatusServer.log.error(
+                "agent status not started: no usable token file at \(path, privacy: .public)")
+            return
+        }
+        let server = AgentStatusServer(configuration: configuration, token: token)
         // Subscribed before binding: the publisher replays its current value, so
         // the first reader never sees an empty list that isn't true.
         subscription = sessions.combineLatest(includeDetails)

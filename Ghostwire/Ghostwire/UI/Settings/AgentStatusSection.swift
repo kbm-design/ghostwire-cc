@@ -60,6 +60,7 @@ struct AgentStatusSection: View {
             }
             VStack(alignment: .leading, spacing: 1) {
                 Text(row.status)
+                    .textSelection(.enabled)
                     .foregroundStyle(row.severity.requiresCaption ? row.severity.color : .primary)
                 if let remedy = row.remedy {
                     Text(remedy).font(.caption2).foregroundStyle(.secondary)

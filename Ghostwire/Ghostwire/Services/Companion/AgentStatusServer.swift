@@ -30,6 +30,9 @@ final class AgentStatusServer: @unchecked Sendable {
         var heartbeat: TimeAmount = .seconds(15)
         var requestTimeout: TimeAmount = .seconds(10)
         var maxReaders = 8
+        /// Everything accepted, signed in or not, so half-open connections
+        /// can't use up the app's file descriptors.
+        var maxConnections = 32
     }
 
     static let log = Logger(subsystem: "com.ghostwire.notch", category: "agent-status")
@@ -59,6 +62,7 @@ final class AgentStatusServer: @unchecked Sendable {
         /// Something newer than what it was last given. Only a flag: a slow
         /// reader gets the current snapshot when it catches up, never a backlog.
         var isBehind = false
+        var lastSent: [AgentStatusSession]?
         init(channel: Channel) { self.channel = channel }
     }
 
@@ -129,20 +133,21 @@ final class AgentStatusServer: @unchecked Sendable {
             self.pending = sessions
             guard self.flush == nil else { return }
             self.flush = self.loop.scheduleTask(in: self.configuration.groupingDelay) {
+                self.flush = nil
                 self.commitPending()
+                for reader in self.readers.values { self.sendSnapshot(to: reader) }
             }
         }
     }
 
+    /// Makes the newest content current without sending it to open streams, so a
+    /// request can read it early and the grouping window still runs its course.
     private func commitPending() {
-        flush?.cancel()
-        flush = nil
         guard let next = pending else { return }
         pending = nil
         guard next != current else { return }
         current = next
         seq += 1
-        for reader in readers.values { sendSnapshot(to: reader) }
     }
 
     private func encodedSnapshot() -> Data {
@@ -164,6 +169,8 @@ final class AgentStatusServer: @unchecked Sendable {
             return
         }
         reader.isBehind = false
+        guard reader.lastSent != current else { return }
+        reader.lastSent = current
         write(Data("data: ".utf8) + encodedSnapshot() + Data("\n\n".utf8), to: reader)
     }
 
@@ -189,7 +196,7 @@ final class AgentStatusServer: @unchecked Sendable {
     }
 
     private func track(_ channel: Channel) {
-        guard !stopped else {
+        guard !stopped, connections.count < configuration.maxConnections else {
             channel.close(promise: nil)
             return
         }

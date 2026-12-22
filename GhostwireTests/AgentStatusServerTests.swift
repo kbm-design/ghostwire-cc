@@ -226,11 +226,53 @@ final class AgentStatusServerTests: XCTestCase {
         XCTFail("a reader that hung up kept its slot")
     }
 
+    func testUnauthenticatedConnectionsAreCappedAndReleased() async throws {
+        let (_, port) = try await makeServer { $0.maxConnections = 2 }
+        var idle = try (0..<2).map { _ in try RawSocket(host: "127.0.0.1", port: port) }
+        XCTAssertEqual(idle.count, 2)
+        do {
+            let code = try await status(request(port))
+            XCTFail("a connection over the cap was answered with \(code)")
+        } catch {}
+
+        idle = []
+        for _ in 0..<50 {
+            if let code = try? await status(request(port)) { return XCTAssertEqual(code, 200) }
+            try await Task.sleep(for: .milliseconds(20))
+        }
+        XCTFail("closed connections still counted against the cap")
+    }
+
+    func testPollingDuringABurstDoesNotSplitItForStreams() async throws {
+        let (server, port) = try await makeServer { $0.groupingDelay = .milliseconds(500) }
+        let stream = try await EventStream(request(port, "/v1/events"))
+        defer { stream.close() }
+        _ = try await stream.nextSnapshot()
+
+        for id in ["1", "2"] {
+            server.publish(sessions(id))
+            let polled = try Self.decode(try await send(request(port)).0)
+            XCTAssertEqual(polled.sessions.map(\.id), [id])
+        }
+        // Opened mid-window: gets "2" now, and must not get it again on the flush.
+        let late = try await EventStream(request(port, "/v1/events"))
+        defer { late.close() }
+        let lateFirst = try await late.nextSnapshot()
+        XCTAssertEqual(lateFirst?.sessions.map(\.id), ["2"])
+
+        let burst = try await stream.nextSnapshot()
+        XCTAssertEqual(burst?.sessions.map(\.id), ["2"], "a poll cut the burst short")
+        server.publish(sessions("3"))
+        let lateNext = try await late.nextSnapshot()
+        XCTAssertEqual(lateNext?.sessions.map(\.id), ["3"], "the same content was sent twice")
+    }
+
     func testDefaultLimitsMatchTheContract() {
         let configuration = AgentStatusServer.Configuration()
         XCTAssertEqual(configuration.host, "127.0.0.1")
         XCTAssertEqual(configuration.port, 51763)
         XCTAssertEqual(configuration.maxReaders, 8)
+        XCTAssertEqual(configuration.maxConnections, 32)
         XCTAssertEqual(configuration.heartbeat, .seconds(15))
         XCTAssertEqual(configuration.groupingDelay, .milliseconds(100))
     }
@@ -355,6 +397,37 @@ final class AgentStatusServerTests: XCTestCase {
     }
 
     // MARK: - Token file
+
+    @MainActor
+    func testDoesNotRunWithoutAUsableTokenFile() async throws {
+        let root = FileManager.default.temporaryDirectory
+            .appendingPathComponent("hw2-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: root) }
+
+        let unreadable = root.appendingPathComponent("status-token")
+        try Data("secret".utf8).write(to: unreadable)
+        try FileManager.default.setAttributes([.posixPermissions: 0], ofItemAtPath: unreadable.path)
+        // Its folder is a plain file, so nothing can be saved there.
+        let blocker = root.appendingPathComponent("blocker")
+        try Data().write(to: blocker)
+        let unwritable = blocker.appendingPathComponent("status-token")
+
+        for file in [unreadable, unwritable] {
+            var configuration = AgentStatusServer.Configuration()
+            configuration.port = 0
+            let service = AgentStatusService(
+                sessions: Just([]).eraseToAnyPublisher(), includeDetails: false,
+                configuration: configuration, tokenStore: AgentStatusService.tokenStore(fileURL: file))
+            await service.setEnabled(true).value
+            guard case .failed(let reason) = service.status else {
+                XCTFail("\(service.status)")
+                await service.setEnabled(false).value
+                continue
+            }
+            XCTAssertTrue(reason.contains(file.path), reason)
+        }
+    }
 
     func testTokenFileIsPrivateStableAndSeparateFromTheGateway() throws {
         let root = FileManager.default.temporaryDirectory

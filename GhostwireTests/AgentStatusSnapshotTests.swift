@@ -142,6 +142,23 @@ final class AgentStatusSnapshotTests: XCTestCase {
         XCTAssertFalse(text.contains("987654"), text)
     }
 
+    func testDetailsOnNeverFallsBackToThePromptOrToolArguments() throws {
+        let write: [String: AnyCodable] = [
+            "file_path": AnyCodable("/private-path"), "content": AnyCodable("private-content"),
+        ]
+        let mapped = map(
+            session(phase: .waitingForApproval(gate(tool: "Write", input: write))), details: true)
+        XCTAssertNil(mapped.first?.title)
+        XCTAssertNil(mapped.first?.request?.summary)
+        let text = try json(mapped)
+        XCTAssertFalse(text.contains("private"), text)
+
+        let codex = gate(tool: "exec_command", input: ["cmd": AnyCodable("ls\n-la")])
+        XCTAssertEqual(
+            map(session(phase: .waitingForApproval(codex)), details: true).first?.request?.summary,
+            "ls -la")
+    }
+
     /// The allowlist itself: a new key on the wire has to be a deliberate edit.
     func testExactKeys() throws {
         let data = Data(try json(map(session(phase: .waitingForApproval(gate())))).utf8)
